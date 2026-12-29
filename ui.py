@@ -438,7 +438,6 @@ class HudCanvas(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setMinimumSize(300, 300)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.setMouseTracking(True)
 
         self.muted    = False
         self.speaking = False
@@ -521,45 +520,6 @@ class HudCanvas(QWidget):
                 self._avatar.glance(dx, dy, hold)
         except Exception:
             pass
-
-    def mouseMoveEvent(self, event) -> None:
-        try:
-            w, h = max(1, self.width()), max(1, self.height())
-            pos = event.position()
-            nx = (pos.x() / w - 0.5) * 2.0
-            ny = (pos.y() / h - 0.5) * 2.0
-            pinch = bool(event.buttons() & Qt.MouseButton.LeftButton)
-            from core.neural_engine import get_neural_engine
-            get_neural_engine().set_pointer(nx, ny, active=True, pinching=pinch)
-        except Exception:
-            pass
-        super().mouseMoveEvent(event)
-
-    def mousePressEvent(self, event) -> None:
-        try:
-            from core.neural_engine import get_neural_engine
-            eng = get_neural_engine()
-            if event.button() == Qt.MouseButton.RightButton:
-                eng.trigger_gesture("OPEN_PALM")
-            else:
-                w, h = max(1, self.width()), max(1, self.height())
-                pos = event.position()
-                eng.set_pointer((pos.x() / w - 0.5) * 2.0, (pos.y() / h - 0.5) * 2.0,
-                                active=True, pinching=True)
-        except Exception:
-            pass
-        super().mousePressEvent(event)
-
-    def mouseReleaseEvent(self, event) -> None:
-        try:
-            from core.neural_engine import get_neural_engine
-            w, h = max(1, self.width()), max(1, self.height())
-            pos = event.position()
-            get_neural_engine().set_pointer((pos.x() / w - 0.5) * 2.0, (pos.y() / h - 0.5) * 2.0,
-                                            active=True, pinching=False)
-        except Exception:
-            pass
-        super().mouseReleaseEvent(event)
 
     def push_visemes(self, frames, hop: float, at: float) -> None:
         """Thread-safe: hand over a schedule of (level, openness, width) frames.
@@ -694,7 +654,7 @@ class HudCanvas(QWidget):
         # starts talking. Same lesson the head's sway taught.
         self._core_phase += min(0.10, max(0.0, dt))
 
-        if self._avatar is not None and self.hud_style in ("face", "neural"):
+        if self._avatar is not None and self.hud_style == "face":
             self._avatar.step(dt, amp, speaking=self.speaking,
                               muted=self.muted, state=self.state,
                               v_open=v_open, v_wide=v_wide or 0.0,
@@ -951,7 +911,7 @@ class HudCanvas(QWidget):
         # capped by width, so it fills the HUD at any window size — including
         # fullscreen — without ever colliding with the status text below.
         _sy_status = cy + fw * 0.40
-        if self._avatar is not None and self.hud_style in ("face", "neural"):
+        if self._avatar is not None and self.hud_style == "face":
             _band_t = 12.0
             _band_h = max(60.0, _sy_status - 12.0 - _band_t)
             _r_head = min(fw * 0.355, _band_h / (self._avatar.SPAN + 0.08))
@@ -969,9 +929,7 @@ class HudCanvas(QWidget):
                     _acc = qcol(C.GREEN)
                 else:
                     _acc = qcol(getattr(C, "HOLO", "#00d4ff"))
-            if self.hud_style == "neural":
-                self._avatar.paint_neural_space(p, cx, _head_cy, _r_head, _main, _acc, qcol(C.BG))
-            elif self._photo_avatar is not None and self._photo_avatar.ok:
+            if self._photo_avatar is not None and self._photo_avatar.ok:
                 self._photo_avatar.paint(p, self._avatar, cx, _head_cy, _r_head, _main, _acc, qcol(C.BG))
             else:
                 self._avatar.paint(p, cx, _head_cy, _r_head, _main, _acc, qcol(C.BG))
@@ -4800,13 +4758,7 @@ class MainWindow(QMainWindow):
                 ret, frame = cap.read()
                 if ret and frame is not None:
                     _, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 65])
-                    jpg = buf.tobytes()
-                    try:
-                        from core.neural_engine import get_neural_engine
-                        get_neural_engine().process_jpeg_frame(jpg)
-                    except Exception:
-                        pass
-                    self._cam_frame_sig.emit(jpg)
+                    self._cam_frame_sig.emit(buf.tobytes())
             cap.release()
         except Exception as e:
             print(f"[Camera] Stream error: {e}")
@@ -6884,28 +6836,29 @@ class MainWindow(QMainWindow):
 
     def _refresh_hud_btn(self):
         from memory.config_manager import get_hud_style
-        mode = get_hud_style()
+        face = get_hud_style() == "face"
+        # Neither state is "off", so both read as active — this is a choice
+        # between two things, not a switch with a disabled side.
         style = f"""
             QPushButton {{ background: {C.PANEL2}; color: {C.PRI};
                 border: 1px solid {C.BORDER_A}; border-radius: 8px;
                 text-align: left; padding: 0 8px; }}
             QPushButton:hover {{ color: {C.WHITE}; border: 1px solid {C.BORDER_B}; }}"""
-        if mode == "face":
-            self._hud_btn.setText("🧑  HUD: ANIMATED FACE")
-            self._hud_btn.setToolTip("3D holographic face. Click to switch to 3D Interactive Neural Network.")
-        elif mode == "neural":
-            self._hud_btn.setText("🧠  HUD: 3D NEURAL NET")
-            self._hud_btn.setToolTip("Hand-controlled 3D Neural Network. Click to switch to Reactor Core.")
-        else:
-            self._hud_btn.setText("◉  HUD: REACTOR CORE")
-            self._hud_btn.setToolTip("Reactor core. Click to switch to 3D holographic face.")
+        self._hud_btn.setText("🧑  HUD: ANIMATED FACE" if face
+                              else "◉  HUD: REACTOR CORE")
         self._hud_btn.setStyleSheet(style)
+        self._hud_btn.setToolTip(
+            "An animated head that speaks your words and shows what JARVIS is "
+            "doing. Tap to switch to the reactor core."
+            if face else
+            "A reactor core that turns with the state and moves with your voice. "
+            "Tap to switch to the animated head.")
 
     def _toggle_hud_style(self):
-        """Swap the centrepiece between face -> neural -> core."""
+        """Swap the centrepiece. Both objects stay in memory, so the change is
+        instant and switching back costs nothing."""
         from memory.config_manager import get_hud_style, save_hud_style
-        cur = get_hud_style()
-        want = "neural" if cur == "face" else ("core" if cur == "neural" else "face")
+        want = "core" if get_hud_style() == "face" else "face"
         save_hud_style(want)
         try:
             self.hud.hud_style = want
@@ -7684,8 +7637,3 @@ class JarvisUI:
     def stop_speaking(self):
         if not self.muted:
             self.set_state("LISTENING")
-
-
-if __name__ == "__main__":
-    from main import main
-    main()

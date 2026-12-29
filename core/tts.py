@@ -41,8 +41,6 @@ class SpeechEngine:
         while True:
             text, ui = self._q.get()
             self._stop_evt.clear()
-            if ui is not None and getattr(ui, "muted", False):
-                continue
 
             if ui is not None:
                 try:
