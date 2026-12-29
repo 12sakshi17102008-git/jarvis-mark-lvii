@@ -62,11 +62,6 @@ except Exception:      # pragma: no cover — HUD must never die over cosmetics
     HoloAvatar = None
 
 try:
-    from core.photo_avatar import PhotoAvatar
-except Exception:
-    PhotoAvatar = None
-
-try:
     from advanced_settings import AdvancedSettingsDialog
 except Exception:      # advanced_settings is optional — the drawer button still opens
     AdvancedSettingsDialog = None
@@ -454,19 +449,6 @@ class HudCanvas(QWidget):
                 self._avatar = HoloAvatar()
             except Exception:
                 self._avatar = None
-
-        # Real-time animated portrait layered onto the same HoloAvatar rig
-        # (falls back seamlessly to HoloAvatar's 3D head if image is missing).
-        self._photo_avatar = None
-        if PhotoAvatar is not None:
-            try:
-                _pa_path = Path(__file__).resolve().parent / "assets" / "avatars" / "human_avatar.png"
-                if _pa_path.exists():
-                    _pa = PhotoAvatar(_pa_path)
-                    if _pa.ok:
-                        self._photo_avatar = _pa
-            except Exception:
-                self._photo_avatar = None
 
         # Which centrepiece to draw. Read once here and changed live by the
         # settings toggle; the avatar object is kept either way so switching
@@ -929,10 +911,7 @@ class HudCanvas(QWidget):
                     _acc = qcol(C.GREEN)
                 else:
                     _acc = qcol(getattr(C, "HOLO", "#00d4ff"))
-            if self._photo_avatar is not None and self._photo_avatar.ok:
-                self._photo_avatar.paint(p, self._avatar, cx, _head_cy, _r_head, _main, _acc, qcol(C.BG))
-            else:
-                self._avatar.paint(p, cx, _head_cy, _r_head, _main, _acc, qcol(C.BG))
+            self._avatar.paint(p, cx, _head_cy, _r_head, _main, _acc, qcol(C.BG))
 
         # reactor core — the other centrepiece, and the fallback if the head
         # could not be built. There is no third path: the old face.png branch
@@ -6589,7 +6568,7 @@ class MainWindow(QMainWindow):
 
         lay.addWidget(_fl("F4 Mute  ·  F11 Fullscreen  ·  ESC Interrupt"))
         lay.addStretch()
-        lay.addWidget(_fl("Made by Sakshi", C.TEXT_MED))
+        lay.addWidget(_fl("Customized by Sakshi", C.TEXT_MED))
         return w
 
     def _on_file_selected(self, path: str):
